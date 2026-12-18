@@ -1,0 +1,40 @@
+{
+  "arch": "densenet121",
+  "head": "dropout_linear",
+  "dropout_p": 0.5,
+  "img_size": 224,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "threshold": 0.5,
+  "target_layer": "features.norm5",
+  "name": "Model A: thesis DenseNet121 (jointly trained)",
+  "trained_on": "Face images: GAN-Faces (StyleGAN) + DeepFakeFace (Stable Diffusion 1.5), 142,000 images. Test accuracy 99.09% (GAN-Faces) / 98.49% (DFF).",
+  "test_results": {
+    "GAN-Faces": {
+      "model": "DenseNet121-reg \u00b7 joint",
+      "test set": "GAN-Faces",
+      "type": "within",
+      "acc": 0.9909,
+      "precision": 0.9914,
+      "recall": 0.9904,
+      "f1": 0.9909
+    },
+    "DFF": {
+      "model": "DenseNet121-reg \u00b7 joint",
+      "test set": "DFF",
+      "type": "within",
+      "acc": 0.9849,
+      "precision": 0.9845,
+      "recall": 0.9853,
+      "f1": 0.9849
+    }
+  }
+}

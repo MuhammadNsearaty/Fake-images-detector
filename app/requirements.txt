@@ -1,0 +1,14 @@
+# CPU is enough for this app (no GPU needed).
+# Note: on Linux, plain `pip install torch` downloads the CUDA build (~2.5 GB) which
+# also runs on CPU. For a smaller CPU-only install see README.md, "CPU-only torch".
+torch>=2.2,<3
+torchvision>=0.17,<1
+grad-cam>=1.5.4,<2
+gradio>=6.0,<7
+# OpenCV 5 removed the bundled Haar cascades used for the face crop, so stay on 4.x.
+opencv-python-headless>=4.8,<5
+numpy>=1.24,<3
+Pillow>=10,<13
+# Model B (UnivFD) downloads its CLIP backbone through these:
+huggingface_hub>=0.23,<3
+safetensors>=0.4,<1
