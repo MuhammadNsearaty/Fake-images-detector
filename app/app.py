@@ -20,7 +20,7 @@ import logging  # noqa: E402
 import gradio as gr  # noqa: E402
 
 from detector import i18n  # noqa: E402
-from detector.config import EXAMPLES_DIR, model_b_settings  # noqa: E402
+from detector.config import EXAMPLES_DIR, model_b_settings, running_on_hf_space  # noqa: E402
 from detector.imaging import load_image_from_url  # noqa: E402
 from detector.model_a import get_model_a  # noqa: E402
 from detector.model_b import MODEL_B  # noqa: E402
@@ -44,6 +44,25 @@ SET_DIRECTION_JS = """
 }
 """
 TOGGLE_THEME_JS = "() => { document.body.classList.toggle('dark'); }"
+
+# Hugging Face ZeroGPU (the free option for Gradio Spaces) refuses to start unless the app has a
+# function decorated with @spaces.GPU. Outside ZeroGPU the decorator does nothing, and without
+# the `spaces` package (e.g. on your laptop) a plain pass-through is used instead.
+try:
+    import spaces  # type: ignore
+
+    _gpu = spaces.GPU(duration=90)
+except ImportError:  # pragma: no cover - depends on the environment
+    def _gpu(fn):
+        return fn
+
+
+@_gpu
+def analyse_on_worker(image, crop_face: bool, use_model_b: bool, explain_b: bool, faithfulness: bool) -> Analysis:
+    """The model work. On ZeroGPU this runs in a short-lived worker that holds a GPU slot; the
+    models stay on the CPU (they are small enough), so results are identical everywhere."""
+    return analyse(image, crop_face=crop_face, use_model_b=use_model_b, with_cam=True, with_occlusion=True,
+                   occlusion_model_b=use_model_b and explain_b, with_faithfulness=faithfulness)
 
 
 def T(key: str, lang: str) -> str:
@@ -83,8 +102,7 @@ def run(image, url: str, crop_face: bool, use_model_b: bool, explain_b: bool, fa
     if use_model_b and MODEL_B.model is None and MODEL_B.error is None and model_b_settings().enabled:
         gr.Info(T("loading_b", lang))
 
-    result = analyse(image, crop_face=crop_face, use_model_b=use_model_b, with_cam=True, with_occlusion=True,
-                     occlusion_model_b=use_model_b and explain_b, with_faithfulness=faithfulness)
+    result = analyse_on_worker(image, crop_face, use_model_b, explain_b, faithfulness)
     card, notes = render_results(result, lang)
     return (card, result.crop.preview, result.overlay, result.occ_overlay, result.occ_b_overlay,
             result.heatmap, result.occ_heatmap, notes, result.details, status_markdown(lang), result)
@@ -186,16 +204,21 @@ def main() -> None:
     parser.add_argument("--host", default=None, help="default 127.0.0.1 (or GRADIO_SERVER_NAME)")
     parser.add_argument("--port", type=int, default=None, help="default 7860 (or GRADIO_SERVER_PORT)")
     parser.add_argument("--share", action="store_true", help="create a temporary public gradio.live link")
+    parser.add_argument("--open", action="store_true", help="open the page in the default browser when ready")
     args = parser.parse_args()
 
     get_model_a()  # load eagerly so problems show up in the console at start-up
-    if model_b_settings().preload:
+    if running_on_hf_space() and model_b_settings().enabled:
+        # Load before serving: on ZeroGPU each analysis runs in a forked worker, and a model that
+        # the worker loads itself would be thrown away after every request.
+        MODEL_B.get()
+    elif model_b_settings().preload:
         MODEL_B.preload_in_background()
 
     demo = build_demo()
     # Model inference is CPU-bound and Grad-CAM hooks are not re-entrant: one job at a time.
     demo.queue(default_concurrency_limit=1, max_size=16)
-    demo.launch(server_name=args.host, server_port=args.port, share=args.share,
+    demo.launch(server_name=args.host, server_port=args.port, share=args.share, inbrowser=args.open,
                 theme=build_theme(), css=APP_CSS, allowed_paths=[str(EXAMPLES_DIR)])
 
 

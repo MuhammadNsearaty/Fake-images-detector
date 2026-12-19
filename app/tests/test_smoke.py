@@ -489,6 +489,43 @@ def test_occlusion_on_model_a_and_model_b():
     assert occ_b["map"].shape == (224, 224) and region.size == (525, 525)
 
 
+def test_model_a_downloads_from_hub_when_missing(monkeypatch):
+    _require("torch")
+    _require("torchvision")
+    _require("huggingface_hub")
+    import huggingface_hub
+    from detector import model_a as model_a_module
+
+    with tempfile.TemporaryDirectory() as d:
+        repo_dir = Path(d) / "hub_snapshot"
+        repo_dir.mkdir()
+        src = _save_random_checkpoints(Path(d))["dense_regularized"]
+        (repo_dir / "joint_densenet121.pth").write_bytes(Path(src).read_bytes())
+        (repo_dir / "joint_densenet121.json").write_text('{"name": "Model A: from the hub", "head": "dropout_linear"}')
+        calls = []
+
+        def fake_download(repo_id, filename, revision=None, **kw):
+            calls.append((repo_id, filename, revision))
+            path = repo_dir / filename
+            if not path.exists():
+                raise FileNotFoundError(filename)
+            return str(path)
+
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+        monkeypatch.setenv("MODEL_A_PATH", str(Path(d) / "missing.pth"))
+        monkeypatch.setenv("MODEL_A_REPO", "someone/fake-face-densenet121")
+        model = model_a_module.load_model_a()
+        assert model.cfg.name == "Model A: from the hub"            # the .json was fetched and used
+        assert calls[0] == ("someone/fake-face-densenet121", "joint_densenet121.pth", None)
+        assert ("someone/fake-face-densenet121", "joint_densenet121.json", None) in calls
+        monkeypatch.delenv("MODEL_A_REPO")
+        try:
+            model_a_module.load_model_a()
+            raise AssertionError("expected FileNotFoundError without MODEL_A_REPO")
+        except FileNotFoundError as exc:
+            assert "MODEL_A_REPO" in str(exc)
+
+
 # =========================================================================== #
 # Gradio app
 # =========================================================================== #

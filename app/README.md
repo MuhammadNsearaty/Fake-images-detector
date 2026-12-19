@@ -53,7 +53,7 @@ The same code runs **locally** (`python app.py`) and as a **Hugging Face Space**
 |---|---|---|
 | What | DenseNet121 (ImageNet-pretrained, fine-tuned), one logit, `sigmoid = P(fake)` | Frozen CLIP ViT-L/14 + linear probe, one logit, `sigmoid = P(fake)` |
 | Trained on | Faces: GAN-Faces (StyleGAN) + DeepFakeFace (Stable Diffusion 1.5), 142k images | ProGAN real/fake images (20 LSUN categories) |
-| Strength | 99.05% (GAN-Faces) / 98.72% (DFF) test accuracy, in-domain | Designed to generalise to unseen GANs and diffusion models |
+| Strength | 99.09% (GAN-Faces) / 98.49% (DFF) test accuracy, in-domain | Designed to generalise to unseen GANs and diffusion models |
 | Input | optional face crop → `Resize((224,224))` → ImageNet normalisation | whole image → `Resize(256, bicubic)` → `CenterCrop(224)` → CLIP normalisation |
 | Explanation | Grad-CAM on `features.norm5` (target = the single logit) **and** occlusion | occlusion (optional, slower) |
 | Weights | `weights/joint_densenet121.pth` (**you add it**) | 4 KB probe included; CLIP backbone downloaded on first use |
@@ -117,6 +117,17 @@ thesis notebook for offline figures.
 
 Requirements: Python 3.10-3.13, about 3 GB of free disk space, no GPU needed.
 
+### Windows: two double-clicks
+
+1. Unzip the app to a normal folder (for example `C:\fake-detector`, not inside OneDrive).
+2. Copy `joint_densenet121.pth` and `joint_densenet121.json` into `weights\`.
+3. Double-click **`setup_windows.bat`** once. It finds Python 3.10-3.13, creates `.venv`, installs everything and
+   checks the install. If Python is missing it tells you where to get it.
+4. Double-click **`run_app.bat`** whenever you want to use the app. The page opens in your browser.
+
+No activation of the environment is needed: both files call `.venv\Scripts\python.exe` directly, which also
+avoids PowerShell's "running scripts is disabled" error.
+
 ### 1. Get the code and create a virtual environment
 
 **Windows (PowerShell)**
@@ -176,47 +187,51 @@ variants), inference, Grad-CAM, the deletion/insertion metric, occlusion (includ
 the map must light up the right region, beat random maps, and its inverse must not), the face crop, the pipeline with both models (Model B
 with a tiny stand-in encoder, so nothing is downloaded), the Gradio handler and a real request to the server.
 
-## Deploy to Hugging Face Spaces
+## Deploy to Hugging Face Spaces (free, ZeroGPU)
 
-1. **Create the Space.** On https://huggingface.co/new-space choose a name, **SDK: Gradio**, hardware
-   **CPU basic** (free), and public or private visibility.
-2. **Upload the files.** Either
-   * **web:** *Files → Add file → Upload files*, and drag in everything from this folder (`app.py`, `README.md`,
-     `requirements.txt`, `packages.txt`, `.gitattributes`, `detector/`, `weights/`, `examples/`,
-     `THIRD_PARTY_NOTICES.md`; `tests/` is optional). The web uploader stores `.pth`/`.jpg` files with LFS
-     automatically.
-   * **git:**
+Since 2026 a free Hugging Face account can host **Static** Spaces, plus **up to 2 Gradio Spaces on ZeroGPU** if the
+account is older than 30 days and its email is verified. CPU-basic Gradio Spaces need PRO. This app is ready for
+ZeroGPU: `app.py` wraps the analysis in `@spaces.GPU`, which ZeroGPU requires. The models stay on the CPU, so a request
+only holds a GPU slot for its few seconds (daily ZeroGPU quota per visitor: 2 min anonymous, 5 min with a free account).
 
-     ```bash
-     git lfs install
-     git clone https://huggingface.co/spaces/<your-user>/<space-name>
-     cd <space-name>
-     # copy the contents of this folder here, then:
-     git add .
-     git commit -m "Fake image detector app"
-     git push        # user name + a Hugging Face access token with write permission as the password
-     ```
+Hugging Face rejects `git push` of files over 10 MB, so **the model goes in its own model repo** and the Space
+downloads it at start-up. The Space itself then only contains small files.
 
-     `.gitattributes` already routes `*.pth`, `*.pt`, `*.bin`, `*.safetensors` and images through Git LFS, which
-     Hugging Face requires for binary files.
-3. **Add the model.** Upload `weights/joint_densenet121.pth` (≈28 MB) the same way: web uploader into the
-   `weights/` folder, or `git add weights/joint_densenet121.pth && git commit && git push`.
-4. **Configuration.** The YAML block at the top of this README is the Space configuration (`sdk: gradio`,
-   `sdk_version`, `python_version`, `app_file: app.py`, `license`, title/emoji/colours). Optional variables go in
-   *Settings → Variables and secrets* (e.g. `ENABLE_MODEL_B=0`, `UNIVFD_PREPROCESS=crop`).
-5. **Build and wait.** The Space installs `requirements.txt` and `packages.txt`, then runs `python app.py`. On Spaces
-   Model B is preloaded in the background at start-up (the Space log shows the download), so the first visitor does
-   not wait for it. The header line of the app shows whether each model is ready.
+1. **Put the model in a model repo.** On https://huggingface.co/new create a *model* repo, e.g.
+   `<your-user>/fake-face-densenet121`. Upload `joint_densenet121.pth` and `joint_densenet121.json` with the
+   web uploader (*Files → Add file → Upload files*), or from a terminal (this handles large files):
 
-Troubleshooting: *"Model A weights not found"* → the `.pth` is not at `weights/joint_densenet121.pth`. An error
-mentioning `libGL.so.1` → keep `packages.txt` (it installs `libgl1`). Model B "unavailable" → open the Space log;
-the message lists each source tried.
+   ```bash
+   pip install -U huggingface_hub
+   hf auth login                     # paste a token with write permission
+   hf upload <your-user>/fake-face-densenet121 weights/joint_densenet121.pth joint_densenet121.pth
+   hf upload <your-user>/fake-face-densenet121 weights/joint_densenet121.json joint_densenet121.json
+   ```
+2. **Create the Space.** On https://huggingface.co/new-space choose **SDK: Gradio** and hardware **ZeroGPU**.
+3. **Tell the Space where the model is.** *Settings → Variables and secrets → New variable*:
+   `MODEL_A_REPO` = `<your-user>/fake-face-densenet121`. (If the model repo is private, also add a secret
+   `HF_TOKEN` with read permission.)
+4. **Upload the app** (everything except `weights/joint_densenet121.pth`): `app.py`, `README.md`,
+   `requirements.txt`, `packages.txt`, `detector/`, `weights/univfd_fc_weights.pth` (4 KB), `weights/README.md`,
+   `examples/`, `THIRD_PARTY_NOTICES.md`. Web: *Files → Add file → Upload files*. Git: clone the Space, copy the
+   files in, `git add . && git commit -m "app" && git push`.
+5. **Build and wait.** The Space installs `requirements.txt`, downloads Model A from the model repo and Model B's
+   CLIP backbone (about 1.7 GB, once per start), then serves the page. The status line shows whether each model is
+   ready. A Space sleeps after 48 hours without visitors; the next visit wakes it (a few minutes).
+
+Troubleshooting: *"Model A weights not found"* → `MODEL_A_REPO` is not set or misspelt. *"404 … Repository Not
+Found"* → the repo name is wrong, or it is private and `HF_TOKEN` is missing. *"No @spaces.GPU function detected"*
+→ an old `app.py` was uploaded. An error mentioning `libGL.so.1` → keep `packages.txt`. To save start-up time and
+GPU quota, set `ENABLE_MODEL_B=0`.
 
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `MODEL_A_PATH` | `weights/joint_densenet121.pth` | Model A checkpoint |
+| `MODEL_A_REPO` | unset | Hugging Face model repo to download Model A from when the local file is missing |
+| `MODEL_A_FILE` | `joint_densenet121.pth` | File name inside `MODEL_A_REPO` |
+| `MODEL_A_REVISION` | `main` | Branch, tag or commit of `MODEL_A_REPO` |
 | `MODEL_A_CONFIG` | `<weights>.json` or `weights/model_config.json` | Model A description (arch, size, mean/std, threshold, names) |
 | `MODEL_A_ALLOW_PICKLE` | `0` | Allow full pickled models (trusted files only) |
 | `ENABLE_MODEL_B` | `1` | Turn Model B off with `0` |

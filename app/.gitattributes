@@ -1,10 +1,16 @@
-# Hugging Face requires binary files to be stored with Git LFS / Xet.
-*.pth filter=lfs diff=lfs merge=lfs -text
-*.pt filter=lfs diff=lfs merge=lfs -text
-*.bin filter=lfs diff=lfs merge=lfs -text
-*.safetensors filter=lfs diff=lfs merge=lfs -text
-*.ckpt filter=lfs diff=lfs merge=lfs -text
-*.jpg filter=lfs diff=lfs merge=lfs -text
-*.jpeg filter=lfs diff=lfs merge=lfs -text
-*.png filter=lfs diff=lfs merge=lfs -text
-*.webp filter=lfs diff=lfs merge=lfs -text
+# Line endings: LF in the repository (Hugging Face runs Linux), CRLF only for Windows scripts.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never convert them. No Git LFS: GitHub's free LFS quota runs out quickly, and the
+# large model file lives in a Hugging Face model repo instead (see README, MODEL_A_REPO).
+*.pth binary
+*.pt binary
+*.bin binary
+*.safetensors binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.webp binary
+*.zip binary

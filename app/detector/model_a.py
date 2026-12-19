@@ -30,7 +30,7 @@ import torchvision.transforms as T
 from PIL import Image
 
 from . import checkpoint as ckpt
-from .config import ModelAConfig, load_model_a_config, model_a_allow_pickle, model_a_path
+from .config import ModelAConfig, load_model_a_config, model_a_allow_pickle, model_a_path, model_a_remote
 
 log = logging.getLogger(__name__)
 
@@ -230,14 +230,40 @@ class ModelA:
         }
 
 
+def download_model_a() -> Path | None:
+    """Download Model A (and its .json, if any) from MODEL_A_REPO; None if no repo is configured.
+
+    Files land in the Hugging Face cache, side by side, so the .json is found next to the
+    weights exactly as for a local file. Large files are no problem here, unlike a git push.
+    """
+    remote = model_a_remote()
+    if remote is None:
+        return None
+    from huggingface_hub import hf_hub_download
+
+    log.info("Downloading Model A from %s/%s", remote.repo_id, remote.filename)
+    weights = Path(hf_hub_download(remote.repo_id, remote.filename, revision=remote.revision))
+    json_name = str(Path(remote.filename).with_suffix(".json"))
+    for name in (json_name, "model_config.json"):
+        try:
+            hf_hub_download(remote.repo_id, name, revision=remote.revision)
+            break
+        except Exception:  # noqa: BLE001 - the config file is optional
+            continue
+    return weights
+
+
 def load_model_a(weights_path: Path | None = None) -> ModelA:
     """Build Model A from a checkpoint (see module docstring)."""
     weights_path = Path(weights_path or model_a_path())
     if not weights_path.is_file():
-        raise FileNotFoundError(
-            f"Model A weights not found at {weights_path}. Put the thesis checkpoint there "
-            "(see weights/README.md) or set MODEL_A_PATH."
-        )
+        downloaded = download_model_a() if model_a_remote() is not None else None
+        if downloaded is None:
+            raise FileNotFoundError(
+                f"Model A weights not found at {weights_path}. Put the thesis checkpoint there "
+                "(see weights/README.md), set MODEL_A_PATH, or set MODEL_A_REPO to a Hugging Face model repo."
+            )
+        weights_path = downloaded
     cfg, cfg_path = load_model_a_config(weights_path)
 
     state_dict = ckpt.normalise_checkpoint(ckpt.read_checkpoint(weights_path, model_a_allow_pickle()))

@@ -6,6 +6,12 @@ package never reads ``os.environ`` directly.
 Environment variables
 ---------------------
 MODEL_A_PATH        Path to Model A weights (default: weights/joint_densenet121.pth)
+MODEL_A_REPO        Hugging Face model repo to download Model A from when the local
+                    weights file is missing, e.g. "your-name/fake-face-densenet121".
+                    The .json next to the weights is downloaded too, if present.
+MODEL_A_FILE        File name inside MODEL_A_REPO (default: joint_densenet121.pth)
+MODEL_A_REVISION    Branch, tag or commit of MODEL_A_REPO (default: main)
+HF_TOKEN            Only needed if MODEL_A_REPO is private.
 MODEL_A_CONFIG      Path to a JSON config for Model A (default: <weights>.json or
                     model_config.json next to the weights, if present)
 MODEL_A_ALLOW_PICKLE=1
@@ -77,12 +83,28 @@ class ModelAConfig:
     name: str = "Model A: thesis DenseNet121 (jointly trained)"
     trained_on: str = (
         "Face images: GAN-Faces (StyleGAN) + DeepFakeFace (Stable Diffusion 1.5), "
-        "142k images. Test accuracy 99.05% (GAN-Faces) / 98.72% (DFF)."
+        "142k images. Test accuracy 99.09% (GAN-Faces) / 98.49% (DFF)."
     )
 
 
 def model_a_path() -> Path:
     return Path(os.environ.get("MODEL_A_PATH", WEIGHTS_DIR / "joint_densenet121.pth")).expanduser()
+
+
+@dataclass(frozen=True)
+class ModelARemote:
+    repo_id: str
+    filename: str
+    revision: str | None
+
+
+def model_a_remote() -> ModelARemote | None:
+    """Where to download Model A from when the local file is missing (MODEL_A_REPO), or None."""
+    repo = os.environ.get("MODEL_A_REPO", "").strip()
+    if not repo:
+        return None
+    return ModelARemote(repo_id=repo, filename=os.environ.get("MODEL_A_FILE", "joint_densenet121.pth").strip(),
+                        revision=os.environ.get("MODEL_A_REVISION", "").strip() or None)
 
 
 def model_a_allow_pickle() -> bool:
